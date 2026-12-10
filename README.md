@@ -1,21 +1,25 @@
-# Mu-sixk
+# Mu-sixk 1.0
 
-Free mix feedback for your PC. Drop in audio, and it measures the sound and tells you what to fix and by how much.
+Free mix feedback, key finding and singing tools for your PC. Drop in audio, and it measures the sound and tells you what to fix and by how much.
 
-Nothing is uploaded. All analysis runs on your computer, in the browser.
+Nothing is uploaded. All analysis runs on your computer.
+
+**Download:** the latest Windows installer, portable .exe and browser version are on the [Releases page](https://github.com/AIconicStudios/Mu-sixk/releases/latest).
 
 ![A song being checked: overall percentage and part-by-part grades](shots/1-song-check.png)
 
 ## Use it
 
-Download `index.html` and double-click it. It opens in Chrome, Edge or Firefox. There is nothing to install.
+Install `Mu-sixk-Setup-1.0.0.exe` (Start menu and desktop shortcut), run `Mu-sixk-Portable-1.0.0.exe` without installing, or double-click `Mu-sixk.html` to use it in Chrome, Edge or Firefox. The .exe files are not code-signed yet, so Windows SmartScreen asks you to confirm the first time (More info, then Run anyway).
 
 | Tab | What you give it | What you get |
 |---|---|---|
 | **Check a full mix** | One song (WAV, MP3, FLAC, M4A, OGG) | An overall percentage (Good / Decent / Meh / Rough), a grade for each part (vocals, kick and bass, drums, instruments, top end, width, volume), loudness, true peak, punch, stereo and tempo readings, a tonal-balance chart against the style you pick, and a ranked list of fixes with amounts. For a finished master: what each streaming service will do to its volume, plus checks for over-limiting, MP3-sourced audio, rumble, silence and abrupt endings. For an unmastered mix: a mastering chain (EQ moves, bus compression, limiter gain) sized to reach the style's loudness |
 | **Build from stems** | The separate tracks (vocal, kick, bass, keys…) | For each track: a health percentage and what is wrong with it (volume against the other tracks, tone, uneven level, harsh "s" sounds, noise, clipping), then a fader move, high-pass, EQ moves, compressor settings, de-esser, saturation %, reverb and delay sends timed to the song's tempo, and pan. Then how the tracks sit together: which ones clash and where, what the arrangement is missing, and a before/after preview of the balance |
-| **Find the key** | A song, beat or voice memo, or let it listen through your microphone | The key and its Camelot code, how sure it is, the recording's tuning (A = 440 Hz or not), close alternatives, the notes it heard, the chords that fit (tap to hear them), compatible keys for DJs and key changes over time |
+| **Find the key** | A song, beat, acapella or voice memo, or let it listen through your microphone | The key and its Camelot code with a confidence ring, the recording's tuning, a Camelot wheel of close alternatives and compatible keys, a keyboard of the notes it heard, chord tiles to tap and hear, key changes over time. For a voice: a piano roll of the notes sung, range, pitch accuracy, the best key for your voice type, and sing-along chords for close calls. Plus a **live tuner** with a pitch trail over the key's scale |
 | **Teach it your sound** | A few finished songs you want yours to sit next to | A learned target (tonal balance, loudness, punch) that your mixes are then judged against |
+
+Everywhere: a **player bar** with seek, live spectrum and level; a **level-matched A/B** against a reference song (both played at the same loudness, switch with the A/B button or the B key, at the same moment); **mix history** showing each song's score trend and the change since your last check; **Save report** (a self-contained HTML file) and Copy report. Keyboard: Space stops playback, B flips A/B, arrow keys seek when the progress bar has focus.
 
 Name stem files after the instrument (`Lead Vocal.wav`, `Kick.wav`, `808.wav`) and the roles are filled in for you. Export every stem from the start of the song so they line up.
 
@@ -103,6 +107,13 @@ Measured with 5-fold cross-validation grouped by song (a song's remixes never si
 | Instruments | 3.0 dB | 2.2 dB | ±1.9 dB | 94% |
 
 It is better at "the vocal got quieter here" than at a verdict on one song, because professional balances differ by a couple of dB from song to song. A part is called "leaning" quiet or loud outside the middle 80% of professional mixes (about 1 in 5 professional mixes get at least one such note per part) and "too" quiet or loud outside the middle 90% (about 1 in 10). It catches roughly a third to a half of parts that are 4.5 dB or more off. On a full song it averages up to 12 separate stretches, which should do better than these single-excerpt figures, but that has not been measured.
+
+## Licensing
+
+The Mu-sixk code is MIT-licensed (see LICENSE). Two data files are derived from datasets with their own terms:
+
+- `src/keyprofiles.js` (key templates) is learned from POP909 (MIT licence) and published statistics: fine for any use.
+- `src/calibration.js` (tone targets and stem ranges) and `src/model.js` (the vocal, drum, bass and instrument level model) contain numbers measured from MUSDB18, which is licensed for **non-commercial research and education**. No audio is included, but before selling Mu-sixk or distributing it commercially, get legal advice, or retrain these two files on audio you have commercial rights to (`tools/calibrate.js`, `tools/train-elements.js`, `tools/train_elements.py`); the app works the same with retrained numbers.
 
 ## Limits worth knowing
 

@@ -25,8 +25,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="v0.1.${{ github.run_number }}"
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
           cp index.html Mu-sixk.html
-          gh release create "$tag" release/*.exe Mu-sixk.html \
-            --target "${{ github.sha }}" --title "Mu-sixk $tag" --latest \
-            --notes "Mu-sixk-Setup: Windows installer. Mu-sixk-Portable: single .exe, no install. Mu-sixk.html: browser version, double-click to open. The .exe files are not code-signed, so Windows SmartScreen will ask you to confirm (More info > Run anyway)."
+          notes="Mu-sixk $version. Mu-sixk-Setup: Windows installer (Start menu and desktop shortcut). Mu-sixk-Portable: single .exe, no install. Mu-sixk.html: browser version, double-click to open. The .exe files are not code-signed, so Windows SmartScreen will ask you to confirm (More info > Run anyway). Built from ${{ github.sha }}."
+          # One release per version: the first build creates it, later builds of the same version replace its files.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" release/*.exe Mu-sixk.html --clobber
+            gh release edit "$tag" --notes "$notes" --latest
+          else
+            gh release create "$tag" release/*.exe Mu-sixk.html --target "${{ github.sha }}" --title "Mu-sixk $version" --latest --notes "$notes"
+          fi

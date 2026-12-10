@@ -84,6 +84,7 @@
   function stopPlayback() {
     const p = playing;
     if (!p) return;
+    playToken++;
     playing = null;
     try { p.node.onended = null; p.node.stop(); } catch (e) { /* already stopped */ }
     cancelAnimationFrame(p.raf);
@@ -92,10 +93,14 @@
     document.body.classList.remove('has-player');
   }
   /* audio: {channels, sampleRate}; opts: {offset, button, label, title, gain, ab: {other, gainOther, titleOther}} */
+  let playToken = 0;
   async function startPlayback(audio, opts = {}) {
     stopPlayback();
+    const token = ++playToken;
     const c = ctx();
     await c.resume();
+    if (token !== playToken) return null; // a newer play request arrived while waiting
+    stopPlayback();
     const buffer = bufferOf(audio);
     const offset = Math.max(0, Math.min(opts.offset || 0, buffer.duration - 0.05));
     const node = c.createBufferSource(), gain = c.createGain(), analyser = c.createAnalyser();
@@ -316,7 +321,7 @@
     const prev = past && past.length ? past[past.length - 1] : null;
     const delta = prev ? result.score - prev.score : null;
     return h('div', { class: `verdict tone-${result.tone}` },
-      ring(result.score / 100, 'mix score', 120, result.verdict.toLowerCase()),
+      ring(result.score / 100, 'mix score', 120, result.verdict.toLowerCase(), result.tone),
       h('div', { class: 'vtext' },
         h('div', { class: 'word' }, h('h2', {}, result.verdict), h('span', {}, note ? `${name} · ${note}` : name)),
         h('p', {}, result.summary),
@@ -336,15 +341,17 @@
   /* ---------- history: each song's scores over time, kept in this browser ---------- */
   const HISTORY = 'musixk.history.v1';
   function readHistory() { try { return JSON.parse(localStorage.getItem(HISTORY) || '[]') || []; } catch (e) { return []; } }
-  function pastChecks(name) { return readHistory().filter((x) => x.name === name); }
-  function remember(name, result, a, stageName) {
+  /* A song is its file name plus its length to the second, so two different 'mix.wav' files stay apart. */
+  const songId = (name, a) => `${name}|${Math.round(a.duration)}`;
+  function pastChecks(id, before = Infinity) { return readHistory().filter((x) => (x.id || x.name) === id && x.at < before); }
+  function remember(id, name, result, a, stageName) {
+    const at = Date.now();
     try {
       const all = readHistory();
-      const last = all.filter((x) => x.name === name).pop();
-      if (last && Date.now() - last.at < 5000 && last.score === result.score) return;
-      all.push({ name, at: Date.now(), score: result.score, lufs: +a.lufs.toFixed(1), key: a.key ? a.key.name : null, stage: stageName });
+      all.push({ id, name, at, score: result.score, lufs: +a.lufs.toFixed(1), key: a.key ? a.key.name : null, stage: stageName });
       localStorage.setItem(HISTORY, JSON.stringify(all.slice(-300)));
     } catch (e) { /* storage unavailable */ }
+    return at;
   }
 
   /* ---------- saved report: one self-contained HTML file ---------- */
@@ -357,7 +364,8 @@
 <div class="grid"><div>Loudness<b>${num(a.lufs)} LUFS</b></div><div>True peak<b>${num(a.truePeakDb)} dBTP</b></div><div>Punch<b>${num(a.plr)} dB</b></div><div>Key<b>${esc(a.key ? `${a.key.name}${a.key.camelot ? ` (${a.key.camelot})` : ''}` : '-')}</b></div><div>Tempo<b>${a.tempo.bpm ? Math.round(a.tempo.bpm) + ' BPM' : '-'}</b></div><div>Length<b>${clock(a.duration)}</b></div></div>
 <h2>Part by part</h2><table>${parts}</table><h2>What to fix</h2><ol>${fixes || '<li>Nothing to fix against this target.</li>'}</ol>${result.good.length ? `<h2>Already working</h2><ul>${result.good.map((g) => `<li>${esc(g)}</li>`).join('')}</ul>` : ''}<p class="muted">Made with Mu-sixk. Every number is a place to start; trust your ears.</p></body></html>`;
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
-    const link = h('a', { href: url, download: `${name.replace(/\.[a-z0-9]+$/i, '').replace(/[^\w\- ]+/g, '')} - Mu-sixk report.html` });
+    const base = name.replace(/\.[a-z0-9]+$/i, '').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '').trim();
+    const link = h('a', { href: url, download: `${base || 'Mu-sixk'} - Mu-sixk report.html` });
     document.body.append(link);
     link.click();
     setTimeout(() => { URL.revokeObjectURL(url); link.remove(); }, 2000);
@@ -475,7 +483,7 @@
       await breathe();
       const audio = source.channels ? source : await decode(source);
       const analysis = await M.analyze(audio, { pause: pauseWith(audio.name) });
-      state.mix = { name: audio.name, analysis, audio, demo: !!demo, fresh: true };
+      state.mix = { name: audio.name, analysis, audio, demo: !!demo, savedAt: 0 };
       status('');
       renderMix();
     } catch (e) {
@@ -526,8 +534,8 @@
   const tipOn = (el, text) => { el.addEventListener('pointermove', (e) => showTip(e, text)); el.addEventListener('pointerleave', hideTip); return el; };
 
   /* Donut showing how sure it is. */
-  function ring(p, label, size = 132, sub) {
-    const r = 52, c = 2 * Math.PI * r, tone = toneOf(p);
+  function ring(p, label, size = 132, sub, toneOverride) {
+    const r = 52, c = 2 * Math.PI * r, tone = toneOverride || toneOf(p);
     return h('div', { class: 'gauge' },
       svg('svg', { viewBox: '0 0 132 132', width: size, height: size, role: 'img', 'aria-label': `${label}: ${Math.round(p * 100)}%` },
         svg('circle', { class: 'ring-bg', cx: 66, cy: 66, r }),
@@ -538,7 +546,7 @@
   }
 
   /* Half-dial needle from -50 to +50 cents: how far the recording sits from A = 440 Hz. */
-  function tuningDial(cents, refA) {
+  function tuningDial(cents, refA, title = 'Tuning', sub) {
     const a = (Math.max(-50, Math.min(50, cents)) / 50) * 80;
     const rad = ((a - 90) * Math.PI) / 180;
     const ticks = [-50, -25, 0, 25, 50].map((v) => {
@@ -552,9 +560,9 @@
         ...ticks,
         svg('line', { class: 'needle', x1: 66, y1: 70, x2: 66 + 44 * Math.cos(rad), y2: 70 + 44 * Math.sin(rad) }),
         svg('circle', { class: 'hub', cx: 66, cy: 70, r: 4 }),
-        svg('text', { class: 'ring-sub', x: 66, y: 88, 'text-anchor': 'middle' }, `A = ${refA.toFixed(0)} Hz`)),
+        svg('text', { class: 'ring-sub', x: 66, y: 88, 'text-anchor': 'middle' }, sub || `A = ${refA.toFixed(0)} Hz`)),
       `${cents > 0 ? '+' : ''}${Math.round(cents)} cents from standard A = 440 Hz`),
-      h('span', {}, 'Tuning'));
+      h('span', {}, title));
   }
 
   /* Camelot wheel: outer ring majors (B), inner ring minors (A). Fill = this key / alternatives; outline = mixes with. */
@@ -760,7 +768,7 @@
         $('tuner-note').textContent = spellMidi(near);
         $('tuner-note').className = Math.abs(cents) <= 10 ? 'ok' : Math.abs(cents) <= 25 ? 'near' : 'off';
         $('tuner-hz').textContent = `${p.f.toFixed(1)} Hz · ${cents > 0 ? '+' : ''}${cents} cents`;
-        if (now - lastDial > 60) { fill(dialBox, tuningDial(cents, 440)); lastDial = now; }
+        if (now - lastDial > 60) { fill(dialBox, tuningDial(cents, 440, 'cents off', Math.abs(cents) <= 10 ? 'in tune' : cents > 0 ? 'sharp' : 'flat')); lastDial = now; }
         tuner.trail.push({ t: now, m: p.midi });
       } else tuner.trail.push({ t: now, m: null });
       tuner.trail = tuner.trail.filter((q) => now - q.t < 8000);
@@ -785,9 +793,11 @@
       const pc = ((m % 12) + 12) % 12, y = (hi - m) * rowH;
       g.fillStyle = css.getPropertyValue(key && pc === key.tonic ? '--accent-soft' : '--sunk').trim();
       if (!key || key.scalePcs.includes(pc)) g.fillRect(0, y + 1, w, rowH - 2);
-      g.fillStyle = css.getPropertyValue('--ink-3').trim();
-      g.font = '11px system-ui';
-      g.fillText(spellMidi(m), 4, y + rowH / 2 + 4);
+      if (rowH >= 13 || !key || key.scalePcs.includes(pc)) {
+        g.fillStyle = css.getPropertyValue(key && pc === key.tonic ? '--accent' : '--ink-3').trim();
+        g.font = '11px system-ui';
+        g.fillText(spellMidi(m), 4, y + rowH / 2 + 4);
+      }
     }
     g.strokeStyle = css.getPropertyValue('--series').trim();
     g.lineWidth = 3;
@@ -930,12 +940,16 @@
       $('key-vu').style.width = `${Math.min(100, Math.round(L.level * 140))}%`;
       const secs = L.len / L.rate;
       $('key-live-text').textContent = secs < 4 ? `Listening… ${Math.ceil(4 - secs)} s until the first guess` : `Listening… ${clock(L.total / L.rate)}`;
-      if (secs >= 4 && (!L.lastRun || performance.now() - L.lastRun > 1500)) {
-        L.lastRun = performance.now();
-        const ordered = new Float32Array(L.len);
-        const startAt = (L.total - L.len) % maxLen;
-        for (let i = 0; i < L.len; i++) ordered[i] = L.buf[(startAt + i) % maxLen];
+      /* Analyse at most the last 30 s, and leave at least twice the last run's time free so the page stays responsive. */
+      if (secs >= 4 && (!L.lastRun || performance.now() - L.lastRun > Math.max(1500, 3 * (L.cost || 0)))) {
+        const t0 = performance.now();
+        const take = Math.min(L.len, Math.round(L.rate * 30));
+        const ordered = new Float32Array(take);
+        const startAt = (L.total - take) % maxLen;
+        for (let i = 0; i < take; i++) ordered[i] = L.buf[(startAt + i) % maxLen];
         renderKey(M.vocalKey.auto([ordered], L.rate, $('key-mode').value), { live: true, seconds: L.total / L.rate });
+        L.cost = performance.now() - t0;
+        L.lastRun = performance.now();
       }
       L.timer = setTimeout(tick, 250);
     };
@@ -1043,8 +1057,9 @@
 
     const copy = h('button', { class: 'btn small', type: 'button', onclick: () => copyText(mixReport(name, profile, result, a), copy) }, 'Copy report');
     const save = h('button', { class: 'btn small', type: 'button', onclick: () => saveReport(name, profile, result, a) }, 'Save report');
-    const past = demo ? [] : pastChecks(name);
-    if (!demo && state.mix.fresh) { remember(name, result, a, stage()); state.mix.fresh = false; }
+    const id = songId(name, a);
+    if (!demo && !state.mix.savedAt) state.mix.savedAt = remember(id, name, result, a, stage());
+    const past = demo ? [] : pastChecks(id, state.mix.savedAt || Infinity);
     fill(box, 
       verdictBlock(result, name, demo ? 'example, not your audio' : '', past),
       meters,
@@ -1118,7 +1133,7 @@
         status(`${source.name}: reading…`);
         await breathe();
         const audio = source.channels ? source : await decode(source);
-        const analysis = await M.analyze(audio, { pause: pauseWith(audio.name), segments: 3, model: false });
+        const analysis = await M.analyze(audio, { pause: pauseWith(audio.name), segments: 3, model: false, key: false });
         state.stems.push({
           id: state.nextId++, name: audio.name.replace(/\.[a-z0-9]+$/i, ''), analysis,
           role: M.advice.guessRole(audio.name, analysis),
@@ -1224,7 +1239,7 @@
       trim(raw);
       const balTrim = trim(bal);
       const aRaw = await M.analyze({ channels: raw, sampleRate: fs }, { pause: pauseWith('Your current balance'), segments: 6 });
-      const aBal = await M.analyze({ channels: bal, sampleRate: fs }, { pause: pauseWith('Suggested balance'), segments: 6 });
+      const aBal = await M.analyze({ channels: bal, sampleRate: fs }, { pause: pauseWith('Suggested balance'), segments: 6, key: false });
       if (run !== state.mixdownRun) return;
       const rRaw = M.advice.assessMix(aRaw, profile, 'mix');
       const rBal = M.advice.assessMix(aBal, profile, 'mix');
@@ -1369,8 +1384,9 @@
       if (e.key === 'ArrowLeft') { e.preventDefault(); seekTo(Math.max(0, now - 5 / playing.buffer.duration)); }
     });
     document.addEventListener('keydown', (e) => {
-      if ((e.target.closest && e.target.closest('input, select, textarea, button')) || e.metaKey || e.ctrlKey) return;
-      if (e.key === ' ' && playing) { e.preventDefault(); stopPlayback(); }
+      if ((e.target.closest && e.target.closest('input, select, textarea')) || e.metaKey || e.ctrlKey || e.altKey) return;
+      const onButton = e.target.closest && e.target.closest('button');
+      if (e.key === ' ' && playing && !onButton) { e.preventDefault(); stopPlayback(); }
       if ((e.key === 'b' || e.key === 'B') && playing && playing.opts.ab) { e.preventDefault(); flipAB(); }
     });
     $('about-version').textContent = `v${VERSION}`;

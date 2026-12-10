@@ -401,7 +401,7 @@
       maxShortTerm: loud.shortTerm.length ? Math.max(...loud.shortTerm) : lufs,
       wave: { min: t.waveMin, max: t.waveMax },
       clipTimes: t.clipTimes, sections, loudCurve, sibilantTimes, perSecond: rows.map((r) => r.lufs),
-      key: keyOf(input.channels, fs, chroma),
+      key: opts.key === false ? null : keyOf(input.channels, fs, chroma),
       bassNote: M.music ? M.music.mainNote(bassChroma(L, R, fs)) : null,
       elements, segments: segments.map(({ start, end, elements: e }) => ({ start, end, elements: e })),
     };
