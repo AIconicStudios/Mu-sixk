@@ -349,7 +349,7 @@
     const truePeakDb = ampDb(tp);
 
     /* Listening samples: features for the element model and pitch profiles for the key. */
-    const maxSegments = opts.segments == null ? 12 : opts.segments;
+    const maxSegments = opts.segments == null ? (n / fs > 120 ? 8 : 12) : opts.segments;
     const segments = [];
     if (maxSegments > 0 && M.features) {
       const picks = M.timeline.pickSegments(loud.momentary, lufs, n, fs, maxSegments);

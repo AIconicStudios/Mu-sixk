@@ -263,6 +263,34 @@
     return { single: loud > 0 && clear / loud > 0.45, clarity: loud ? clear / loud : 0 };
   }
 
+  /* One-frame YIN for the live tuner: the pitch of the newest `size` samples, or null when there is no clear note. */
+  function pitchOfFrame(x, rate, fMin = 70, fMax = 1200) {
+    const tauMin = Math.max(2, Math.floor(rate / fMax)), tauMax = Math.ceil(rate / fMin);
+    const W = Math.min(x.length - tauMax - 2, Math.ceil(tauMax * 1.2));
+    if (W < 64) return null;
+    const s = x.length - W - tauMax - 1;
+    let e = 0;
+    for (let i = 0; i < W; i++) e += x[s + i] * x[s + i];
+    if (e / W < 1e-6) return null;
+    const d = new Float64Array(tauMax + 2);
+    for (let t = 1; t <= tauMax + 1; t++) {
+      let sum = 0;
+      for (let i = 0; i < W; i++) { const v = x[s + i] - x[s + i + t]; sum += v * v; }
+      d[t] = sum;
+    }
+    let run = 0, tau = -1;
+    const c = new Float64Array(tauMax + 2);
+    c[0] = 1;
+    for (let t = 1; t <= tauMax + 1; t++) { run += d[t]; c[t] = run > 0 ? (d[t] * t) / run : 1; }
+    for (let t = tauMin; t <= tauMax; t++) if (c[t] < 0.12) { while (t + 1 <= tauMax && c[t + 1] < c[t]) t++; tau = t; break; }
+    if (tau < 0) return null;
+    const den = c[tau - 1] - 2 * c[tau] + c[tau + 1];
+    const shift = den > 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (c[tau - 1] - c[tau + 1])) / den)) : 0;
+    const f = rate / (tau + shift);
+    const midi = 69 + 12 * Math.log2(f / 440);
+    return { f, midi, clarity: 1 - c[tau], rms: Math.sqrt(e / W) };
+  }
+
   /* Pick the method: 'voice' (single sung or played line), 'song' (full mix, chords) or 'auto'. */
   function auto(channels, fs, mode = 'auto') {
     if (mode === 'song') return M.key.detect(channels, fs);
@@ -272,5 +300,5 @@
     return M.key.detect(channels, fs);
   }
 
-  M.vocalKey = { auto, detect, isSingleLine, pitchTrack, toNotes, histograms, scoreMelody, tuningOf, toLowRate, FALLBACK };
+  M.vocalKey = { pitchOfFrame, auto, detect, isSingleLine, pitchTrack, toNotes, histograms, scoreMelody, tuningOf, toLowRate, FALLBACK };
 })(typeof self !== 'undefined' ? self : globalThis);

@@ -1,7 +1,7 @@
 <div class="shell">
   <header class="top">
     <div class="brand">
-      <h1>Mu-sixk</h1>
+      <div class="brandrow"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#4a3fd0"/><path d="M12 38v-6M20 44V24M28 48V18M36 42V26M44 50v-30M52 38v-8" stroke="#fff" stroke-width="5" stroke-linecap="round"/><circle cx="44" cy="17" r="5" fill="#ffd166"/></svg><h1>Mu-sixk</h1><button class="btn small ghost" id="about-open" type="button">About</button></div>
       <p>Drop in your audio. It measures the sound and tells you what to fix, and by how much.</p>
     </div>
     <div class="controls">
@@ -24,7 +24,8 @@
     <button role="tab" id="tab-teach" aria-controls="panel-teach" aria-selected="false">Teach it your sound</button>
   </nav>
 
-  <p class="status" id="status" role="status" aria-live="polite" hidden></p>
+  <div id="welcome"></div>
+  <div class="status" id="status" role="status" aria-live="polite" hidden><span id="status-text"></span><span class="progress" id="status-progress" hidden><i></i></span></div>
 
   <section id="panel-mix" role="tabpanel" aria-labelledby="tab-mix">
     <div class="drop" id="drop-mix">
@@ -75,6 +76,7 @@
       <div class="row">
         <label class="btn primary" for="file-key">Choose a file</label>
         <button class="btn" id="key-listen" type="button" aria-pressed="false">Listen with microphone</button>
+        <button class="btn" id="tuner-start" type="button">Live tuner</button>
       </div>
       <label class="field" for="key-mode">
         <span>What is it?</span>
@@ -85,6 +87,14 @@
         </select>
       </label>
       <input type="file" id="file-key" accept="audio/*,.wav,.mp3,.flac,.m4a,.ogg,.aiff,.aif" class="sr">
+    </div>
+    <div class="panel tuner" id="tuner" hidden>
+      <div class="panel-head"><h3>Live tuner</h3><button class="btn small" id="tuner-stop" type="button">Stop tuner</button></div>
+      <div class="tuner-body">
+        <div class="tuner-note"><strong id="tuner-note">-</strong><span id="tuner-hz">Sing or play a note</span></div>
+        <div id="tuner-dial"></div>
+        <canvas id="tuner-trail" class="trail" aria-label="Pitch over the last few seconds"></canvas>
+      </div>
     </div>
     <div class="listen" id="key-live" hidden>
       <span class="dot" aria-hidden="true"></span>
@@ -124,3 +134,26 @@
   </footer>
 </div>
 <div class="tip" id="tip" hidden></div>
+<div class="player" id="player" hidden>
+  <button class="btn small" id="pl-stop" type="button" aria-label="Stop">■</button>
+  <div class="pl-info"><strong id="pl-title"></strong><span id="pl-time"></span></div>
+  <div class="pl-track" id="pl-track" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="pl-prog"></i></div>
+  <canvas id="pl-spec" class="pl-spec" aria-hidden="true"></canvas>
+  <div class="pl-meter" aria-hidden="true"><i id="pl-level"></i></div>
+  <button class="btn small" id="pl-ab" type="button" hidden>A/B</button>
+</div>
+<dialog id="about">
+  <div class="about">
+    <div class="brandrow"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#4a3fd0"/><path d="M12 38v-6M20 44V24M28 48V18M36 42V26M44 50v-30M52 38v-8" stroke="#fff" stroke-width="5" stroke-linecap="round"/><circle cx="44" cy="17" r="5" fill="#ffd166"/></svg><h2>Mu-sixk <span id="about-version"></span></h2></div>
+    <p>Free mix feedback, key finding and singing tools. Everything runs on your own computer: your audio is never uploaded.</p>
+    <h3>Built on</h3>
+    <ul class="goods">
+      <li>Loudness and true peak per ITU-R BS.1770 / EBU R128.</li>
+      <li>Tone targets and the vocal, drum, bass and instrument level model measured from MUSDB18 excerpts (Rafii et al., licensed for non-commercial research and education).</li>
+      <li>Key templates learned from POP909 (Wang et al., MIT licence), blended with Albrecht &amp; Shanahan (2013) and Temperley's Essen melody statistics (2007).</li>
+      <li>Pitch tracking after YIN (de Cheveigné &amp; Kawahara, 2002).</li>
+    </ul>
+    <p class="muted">Treat every number as a place to start, then trust your ears.</p>
+    <form method="dialog"><button class="btn primary" type="submit">Close</button></form>
+  </div>
+</dialog>
